@@ -5,6 +5,14 @@ import { db } from "../../firebase/config"
 import { collection, getDocs, deleteDoc, doc, addDoc, updateDoc } from "firebase/firestore"
 import { ShieldStar, SignOut, Users, ChalkboardTeacher, ClipboardText, Warning, ChartBar, FloppyDisk, Trash, PencilSimple, UploadSimple, MagnifyingGlass, CalendarBlank } from "@phosphor-icons/react"
 import EditorHorarios from "./EditorHorarios"
+import ModalHorarioProfesor from "./ModalHorarioProfesor"
+
+const CARRERAS = [
+  "TSU TI — Tecnologías de la Información",
+  "Ing. Software — Ingeniería en Software",
+  "Ing. Mecatrónica — Mecatrónica",
+  "Administración — Administración",
+]
 
 export default function AdminPanel() {
   const { currentAdmin, logoutAll } = useAuth()
@@ -39,11 +47,14 @@ export default function AdminPanel() {
   const [msgProf, setMsgProf] = useState(null)
   const [loadingProf, setLoadingProf] = useState(false)
 
-  // Estados form preregistro
+  // Estados preregistro
   const [preNombre, setPreNombre] = useState("")
   const [preMatricula, setPreMatricula] = useState("")
   const [preCarrera, setPreCarrera] = useState("")
   const [msgPre, setMsgPre] = useState(null)
+  const [preEditId, setPreEditId] = useState("")
+  const [preFiltroTexto, setPreFiltroTexto] = useState("")
+  const [preFiltroCarrera, setPreFiltroCarrera] = useState("")
 
   useEffect(() => {
     if (!currentAdmin) navigate("/admin")
@@ -81,11 +92,8 @@ export default function AdminPanel() {
   })
 
   const editarAlumno = (s) => {
-    setEditId(s.id)
-    setEditNombre(s.nombre || "")
-    setEditMatricula(s.matricula || "")
-    setEditCarrera(s.carrera || "")
-    setEditGrupo(s.grupoId || "")
+    setEditId(s.id); setEditNombre(s.nombre || ""); setEditMatricula(s.matricula || "")
+    setEditCarrera(s.carrera || ""); setEditGrupo(s.grupoId || "")
   }
 
   const resetAlumnoForm = () => {
@@ -155,15 +163,40 @@ export default function AdminPanel() {
   }
 
   // --- Funciones Preregistros ---
+  const preregistrosFiltrados = preregistros.filter(p => {
+    const texto = preFiltroTexto.toLowerCase()
+    const okTexto = !texto || p.nombre?.toLowerCase().includes(texto) || p.matricula?.toLowerCase().includes(texto)
+    const okCarrera = !preFiltroCarrera || p.carrera === preFiltroCarrera
+    return okTexto && okCarrera
+  })
+
+  const editarPreregistro = (pre) => {
+    setPreEditId(pre.id); setPreNombre(pre.nombre || "")
+    setPreMatricula(pre.matricula || ""); setPreCarrera(pre.carrera || "")
+  }
+
+  const resetPreForm = () => {
+    setPreEditId(""); setPreNombre(""); setPreMatricula(""); setPreCarrera(""); setMsgPre(null)
+  }
+
   const agregarPreregistro = async (e) => {
     e.preventDefault()
     try {
-      const ref = await addDoc(collection(db, "preregistros"), {
-        nombre: preNombre, matricula: preMatricula, carrera: preCarrera, estado: "pendiente"
-      })
-      setPreregistros(prev => [...prev, { id: ref.id, nombre: preNombre, matricula: preMatricula, carrera: preCarrera, estado: "pendiente" }])
-      setPreNombre(""); setPreMatricula(""); setPreCarrera("")
-      setMsgPre({ tipo: "ok", texto: "Preregistro agregado correctamente." })
+      if (preEditId) {
+        await updateDoc(doc(db, "preregistros", preEditId), {
+          nombre: preNombre, matricula: preMatricula, carrera: preCarrera
+        })
+        setPreregistros(prev => prev.map(p => p.id === preEditId
+          ? { ...p, nombre: preNombre, matricula: preMatricula, carrera: preCarrera } : p))
+        setMsgPre({ tipo: "ok", texto: "Preregistro actualizado correctamente." })
+      } else {
+        const ref = await addDoc(collection(db, "preregistros"), {
+          nombre: preNombre, matricula: preMatricula, carrera: preCarrera, estado: "pendiente"
+        })
+        setPreregistros(prev => [...prev, { id: ref.id, nombre: preNombre, matricula: preMatricula, carrera: preCarrera, estado: "pendiente" }])
+        setMsgPre({ tipo: "ok", texto: "Preregistro agregado correctamente." })
+      }
+      resetPreForm()
     } catch (err) { setMsgPre({ tipo: "error", texto: "Error: " + err.message }) }
   }
 
@@ -188,6 +221,8 @@ export default function AdminPanel() {
     { key: "reporte", label: "Reporte de Faltas", icon: <Warning size={15} /> },
     { key: "preregistro", label: "Pre-registros", icon: <Users size={15} /> },
   ]
+
+  const [profHorarioModal, setProfHorarioModal] = useState(null)
 
   return (
     <div className="fade-in max-w-6xl mx-auto">
@@ -280,6 +315,10 @@ export default function AdminPanel() {
                   </div>
                   <p className="text-xs text-slate-500 mb-3">Área: {p.departamento || "No especificada"}</p>
                   <div className="flex gap-2 justify-end border-t pt-2 border-slate-100 flex-wrap">
+                    <button onClick={() => setProfHorarioModal(p)}
+  className="text-xs font-bold text-green-700 bg-green-50 hover:bg-green-100 px-3 py-1.5 rounded-lg transition flex items-center gap-1">
+  <CalendarBlank size={12} /> Ver Horario
+</button>
                     <button onClick={() => editarProfesor(p)}
                       className="text-xs font-bold text-blue-600 bg-blue-50 hover:bg-blue-100 px-3 py-1.5 rounded-lg transition flex items-center gap-1">
                       <PencilSimple size={12} /> Editar
@@ -288,6 +327,14 @@ export default function AdminPanel() {
                       className="text-xs font-bold text-red-500 bg-red-50 hover:bg-red-100 px-3 py-1.5 rounded-lg transition flex items-center gap-1">
                       <Trash size={12} /> Borrar
                     </button>
+
+                    {profHorarioModal && (
+  <ModalHorarioProfesor
+    profesor={profHorarioModal}
+    onClose={() => setProfHorarioModal(null)}
+  />
+)}
+                    
                   </div>
                 </div>
               ))}
@@ -576,52 +623,118 @@ export default function AdminPanel() {
       {/* Tab Preregistros */}
       {!loading && tabActiva === "preregistro" && (
         <div className="grid lg:grid-cols-3 gap-6 items-start">
-          <div className="lg:col-span-2 bg-white rounded-2xl border shadow-sm">
-            <div className="p-5 border-b flex items-center justify-between">
-              <h3 className="font-bold text-slate-800">Preregistros pendientes</h3>
-              <span className="text-xs font-bold bg-slate-100 text-slate-600 px-3 py-1 rounded-full">{preregistros.length} total</span>
-            </div>
-            <div className="divide-y max-h-[500px] overflow-y-auto">
-              {preregistros.length === 0 && <p className="text-center text-gray-400 py-8 text-sm">No hay preregistros</p>}
-              {preregistros.map(pre => (
-                <div key={pre.id} className="flex items-center justify-between px-5 py-3 gap-2 hover:bg-slate-50">
-                  <div>
-                    <p className="font-medium text-slate-800 text-sm">{pre.nombre}</p>
-                    <p className="text-xs text-slate-400">{pre.carrera} — <span className="font-mono">{pre.matricula}</span></p>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <span className="text-xs font-bold bg-yellow-50 text-yellow-700 px-2 py-1 rounded-full">{pre.estado}</span>
-                    <button onClick={() => eliminarPreregistro(pre.id)}
-                      className="text-xs font-bold text-red-400 hover:text-red-600 bg-red-50 hover:bg-red-100 px-3 py-1.5 rounded-lg transition flex items-center gap-1">
-                      <Trash size={12} /> Eliminar
-                    </button>
-                  </div>
+          <div className="lg:col-span-2 bg-white rounded-2xl border shadow-sm overflow-hidden flex flex-col" style={{ maxHeight: "800px" }}>
+            <div className="p-4 border-b bg-slate-50 space-y-3">
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <h3 className="font-bold text-lg text-slate-800 flex items-center gap-2">
+                  <Users size={18} className="text-green-600" />
+                  Catálogo Permitidos ({preregistrosFiltrados.length})
+                </h3>
+                <button onClick={() => { setPreFiltroTexto(""); setPreFiltroCarrera("") }}
+                  className="text-xs font-bold text-slate-400 hover:text-slate-700 border border-slate-200 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 transition">
+                  Limpiar filtros
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div className="relative">
+                  <MagnifyingGlass size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input type="text" value={preFiltroTexto} onChange={e => setPreFiltroTexto(e.target.value)}
+                    placeholder="Buscar nombre o matrícula..."
+                    className="w-full pl-9 pr-4 py-2.5 text-sm border rounded-xl bg-white focus:border-green-500 outline-none transition" />
                 </div>
-              ))}
+                <select value={preFiltroCarrera} onChange={e => setPreFiltroCarrera(e.target.value)}
+                  className="w-full pl-3 pr-4 py-2.5 text-sm border rounded-xl bg-white focus:border-green-500 outline-none">
+                  <option value="">Todas las carreras</option>
+                  {CARRERAS.map(c => <option key={c} value={c}>{c}</option>)}
+                </select>
+              </div>
+            </div>
+            <div className="overflow-y-auto flex-grow">
+              <table className="w-full text-sm text-left">
+                <thead className="bg-slate-50 text-gray-500 uppercase text-xs sticky top-0 shadow-sm z-10">
+                  <tr>
+                    <th className="px-4 py-3">Alumno</th>
+                    <th className="px-4 py-3">Matrícula</th>
+                    <th className="px-4 py-3 text-center">Acción</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {preregistrosFiltrados.length === 0 && (
+                    <tr><td colSpan="3" className="text-center py-8 text-gray-400">No hay preregistros que coincidan.</td></tr>
+                  )}
+                  {preregistrosFiltrados.map(pre => (
+                    <tr key={pre.id} className="border-t hover:bg-slate-50 transition">
+                      <td className="px-4 py-3">
+                        <p className="font-bold text-slate-800">{pre.nombre}</p>
+                        <span className="text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-100 px-2 py-0.5 rounded-full">
+                          {pre.carrera}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 font-mono text-slate-600">{pre.matricula}</td>
+                      <td className="px-4 py-3 text-center">
+                        <div className="flex items-center justify-center gap-2">
+                          <button onClick={() => editarPreregistro(pre)}
+                            className="bg-blue-50 text-blue-600 hover:bg-blue-100 p-2 rounded-lg transition" title="Editar">
+                            <PencilSimple size={16} />
+                          </button>
+                          <button onClick={() => eliminarPreregistro(pre.id)}
+                            className="bg-red-50 text-red-500 hover:bg-red-100 p-2 rounded-lg transition" title="Eliminar">
+                            <Trash size={16} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </div>
-          <div className="bg-white rounded-2xl border shadow-sm p-6 sticky top-24">
-            <h3 className="font-bold text-lg mb-4 text-slate-800 border-b pb-3">Agregar Preregistro</h3>
-            <form onSubmit={agregarPreregistro} className="space-y-4">
-              <input type="text" value={preNombre} onChange={e => setPreNombre(e.target.value)} required
-                placeholder="Nombre completo"
-                className="w-full p-3 rounded-lg border bg-gray-50 focus:bg-white outline-none" />
-              <input type="text" value={preMatricula} onChange={e => setPreMatricula(e.target.value)} required
-                placeholder="Matrícula"
-                className="w-full p-3 rounded-lg border bg-gray-50 focus:bg-white outline-none" />
-              <input type="text" value={preCarrera} onChange={e => setPreCarrera(e.target.value)} required
-                placeholder="Carrera"
-                className="w-full p-3 rounded-lg border bg-gray-50 focus:bg-white outline-none" />
-              {msgPre && (
-                <p className={`text-sm text-center font-medium p-3 rounded-lg ${msgPre.tipo === "ok" ? "bg-green-50 text-green-700" : "bg-red-50 text-red-600"}`}>
-                  {msgPre.texto}
-                </p>
-              )}
-              <button type="submit"
-                className="w-full bg-green-700 hover:bg-green-800 text-white font-bold py-3 rounded-xl transition">
-                Agregar Preregistro
+
+          <div className="flex flex-col gap-6 sticky top-24">
+            <div className="bg-white rounded-2xl border shadow-sm p-6">
+              <h3 className="font-bold text-lg mb-4 text-slate-800 border-b pb-3 flex items-center gap-2">
+                <Users size={18} className="text-green-600" />
+                {preEditId ? "Editar Preregistro" : "Agregar Uno a Uno"}
+              </h3>
+              <form onSubmit={agregarPreregistro} className="space-y-4">
+                <input type="text" value={preNombre} onChange={e => setPreNombre(e.target.value)} required
+                  placeholder="Nombre Completo"
+                  className="w-full p-3 rounded-lg border bg-gray-50 focus:bg-white focus:border-green-500 outline-none transition" />
+                <input type="text" value={preMatricula} onChange={e => setPreMatricula(e.target.value)} required
+                  placeholder="Matrícula"
+                  className="w-full p-3 rounded-lg border bg-gray-50 focus:bg-white focus:border-green-500 outline-none transition" />
+                <select value={preCarrera} onChange={e => setPreCarrera(e.target.value)} required
+                  className="w-full p-3 rounded-lg border bg-gray-50 focus:bg-white focus:border-green-500 outline-none transition">
+                  <option value="">Selecciona una carrera...</option>
+                  {CARRERAS.map(c => <option key={c} value={c}>{c}</option>)}
+                </select>
+                {msgPre && (
+                  <p className={`text-sm text-center font-medium p-3 rounded-lg ${msgPre.tipo === "ok" ? "bg-green-50 text-green-700" : "bg-red-50 text-red-600"}`}>
+                    {msgPre.texto}
+                  </p>
+                )}
+                <button type="submit"
+                  className={`w-full text-white font-bold py-3.5 rounded-xl transition shadow-lg flex justify-center items-center gap-2 ${preEditId ? "bg-blue-600 hover:bg-blue-700" : "bg-slate-900 hover:bg-slate-800"}`}>
+                  <FloppyDisk size={18} /> {preEditId ? "Guardar Cambios" : "+ Guardar Alumno"}
+                </button>
+                {preEditId && (
+                  <button type="button" onClick={resetPreForm}
+                    className="w-full text-xs font-bold text-gray-400 hover:text-gray-600 py-2 transition">
+                    Cancelar Edición
+                  </button>
+                )}
+              </form>
+            </div>
+
+            <div className="bg-white rounded-2xl border shadow-sm p-6">
+              <h3 className="font-bold text-lg mb-2 text-slate-800 border-b pb-3 flex items-center gap-2">
+                <UploadSimple size={18} className="text-green-600" /> Carga Masiva (Excel)
+              </h3>
+              <p className="text-xs text-gray-500 mb-4">Sube un archivo .xlsx o .csv con las columnas: <b>Nombre, Matricula, Carrera</b>.</p>
+              <button className="w-full bg-green-50 text-green-700 font-bold py-3.5 rounded-xl border border-green-200 hover:bg-green-100 transition flex items-center justify-center gap-2">
+                <UploadSimple size={18} /> Seleccionar Archivo
               </button>
-            </form>
+            </div>
           </div>
         </div>
       )}
